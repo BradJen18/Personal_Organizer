@@ -1,0 +1,54 @@
+PERSONAL ORGANIZER TEST DOCUMENT
+
+December 15, 2026
+
+1. Dentist Appointment
+Time: 9:00 AM - 10:00 AM
+Location: Riverbend Dental, 245 Main Street
+Description: Routine cleaning. Bring insurance card and arrive 15 minutes early.
+
+2. Team Planning Meeting
+Time: 1:30 PM - 2:30 PM
+Location: Online - video meeting link in the invitation email
+Description: Review project milestones and assign responsibilities for the next sprint.
+
+December 16, 2026
+
+3. Submit Financial Aid Forms
+Deadline: 11:59 PM
+Description: Upload the completed forms and supporting documents to the student portal.
+
+4. Grocery Shopping
+Time: 5:30 PM - 6:30 PM
+Location: Community Market
+Description: Buy ingredients for Thursday's dinner, coffee, paper towels, and laundry detergent.
+
+December 18, 2026
+
+5. Family Dinner
+Time: 6:00 PM - 8:00 PM
+Location: Maria's house
+Description: Bring dessert. Confirm attendance by Wednesday.
+
+December 20, 2026
+
+6. Project Milestone Review
+Time: 10:00 AM - 11:00 AM
+Description: Review the first working version of the Personal Organizer agent.
+
+Recurring responsibilities
+
+7. Weekly Planning Session
+Schedule: Every Sunday at 7:00 PM for 30 minutes
+Description: Review the upcoming calendar, unfinished tasks, and priorities for the week.
+
+8. Monthly Budget Review
+Schedule: The first day of every month at 8:00 PM
+Description: Review spending, upcoming bills, and savings goals.
+
+Action items without calendar appointments
+
+- Call the insurance company before December 17.
+- Email the project team the meeting notes after the planning meeting.
+- Buy a birthday gift for Alex by December 22.
+- Back up important files before the end of the month.

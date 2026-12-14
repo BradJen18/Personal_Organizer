@@ -18,7 +18,7 @@ from google_auth import get_google_credentials
 @tool
 def get_current_datetime(timezone: str = "local") -> str:
     """Return the current date and time for an IANA timezone."""
-    if timezone.casefold() == "local":
+    if timezone.casefold() == r"local":
         current = datetime.now().astimezone()
     elif timezone.casefold() in {"utc", "etc/utc"}:
         current = datetime.now(dt_timezone.utc)
@@ -81,8 +81,8 @@ def search_gmail_messages(
 
 
 @tool
-def get_upcoming_calendar_events(max_results: int = 10) -> str:
-    """List upcoming events on the primary calendar for the next 30 days."""
+def get_upcoming_calendar_events(max_results: int = 10, include_ids: bool = True) -> str:
+    """List upcoming events with title, time, description, and optional IDs."""
     if max_results < 1 or max_results > 50:
         return "max_results must be between 1 and 50."
 
@@ -105,16 +105,39 @@ def get_upcoming_calendar_events(max_results: int = 10) -> str:
     if not events:
         return "No upcoming calendar events found in the next 30 days."
 
-    lines = []
+    blocks = []
     for event in events:
         start = event.get("start", {})
         start_value = start.get("dateTime") or start.get("date", "unknown time")
-        line = f"- {start_value}: {event.get('summary', '(untitled event)')}"
+        title = event.get("summary", "(untitled event)")
+        fields = [f"Title: {title}"] + _date_time_fields(start_value)
+        if include_ids:
+            fields.insert(0, f"ID: {event.get('id', '(unknown)')}")
+        if event.get("description"):
+            fields.append(f"Description: {event['description']}")
+        blocks.append("\n".join(fields))
         if event.get("location"):
-            line += f" | Location: {event['location']}"
-        lines.append(line)
-    return "\n".join(lines)
+            fields.append(f"Location: {event['location']}")
+        blocks[-1] = "\n".join(fields)
+    return "\n\n".join(blocks)
 
+TIMEZONE_ALIASES = {
+    "America/Boise": "America/Denver",
+}
+
+
+def _date_time_fields(value: str, date_label: str = "Date") -> list[str]:
+    """Format an ISO date/time as separate date and time lines."""
+    if not value:
+        return [f"{date_label}: Unknown", "Time: Unknown"]
+    if len(value) == 10 and value[4] == "-":
+        return [f"{date_label}: {value}", "Time: All day"]
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        formatted_time = parsed.strftime("%I:%M %p").lstrip("0")
+        return [f"{date_label}: {parsed.date().isoformat()}", f"Time: {formatted_time}"]
+    except ValueError:
+        return [f"{date_label}: {value}", "Time: Unknown"]
 
 @tool
 def create_calendar_event(
@@ -160,6 +183,32 @@ def create_calendar_event(
     return f"Created calendar event: {event.get('summary', title)} ({event.get('htmlLink', 'no link')})"
 
 
+@tool
+def delete_calendar_event(event_id: str, confirm: str = "NO") -> str:
+    """Preview or permanently delete a primary-calendar event after confirmation.
+
+    The event ID comes from get_upcoming_calendar_events. The event is only
+    deleted when confirm is exactly YES.
+    """
+    if not event_id.strip():
+        return "An event_id is required. Use get_upcoming_calendar_events first."
+
+    service = build("calendar", "v3", credentials=get_google_credentials())
+    try:
+        event = service.events().get(calendarId="primary", eventId=event_id).execute()
+    except Exception as exc:
+        return f"Could not find calendar event '{event_id}': {exc}"
+
+    summary = event.get("summary", "(untitled event)")
+    start = event.get("start", {}).get("dateTime") or event.get("start", {}).get("date", "unknown time")
+    preview = f"Calendar deletion preview: {summary} | {start} | ID: {event_id}"
+    if confirm.strip().upper() != "YES":
+        return preview + "\nReply YES to permanently delete it."
+
+    service.events().delete(calendarId="primary", eventId=event_id).execute()
+    return f"Deleted calendar event: {summary}"
+
+
 def _default_task_list_id(service) -> str:
     """Return the user's default Google Tasks list ID."""
     response = service.tasklists().list(maxResults=100).execute()
@@ -173,8 +222,8 @@ def _default_task_list_id(service) -> str:
 
 
 @tool
-def list_google_tasks(max_results: int = 20) -> str:
-    """List incomplete tasks from the default Google Tasks list."""
+def list_google_tasks(max_results: int = 20, include_ids: bool = True) -> str:
+    """List incomplete tasks with due fields and optional IDs."""
     if max_results < 1 or max_results > 100:
         return "max_results must be between 1 and 100."
 
@@ -188,11 +237,19 @@ def list_google_tasks(max_results: int = 20) -> str:
     tasks = response.get("items", [])
     if not tasks:
         return "No incomplete Google Tasks found."
-    return "\n".join(
-        f"- {task.get('title', '(untitled task)')}"
-        + (f" | Due: {task['due']}" if task.get("due") else "")
-        for task in tasks
-    )
+    blocks = []
+    for task in tasks:
+        fields = [f"Task: {task.get('title', '(untitled task)')}"]
+        if task.get("due"):
+            fields.extend(_date_time_fields(task["due"], date_label="Due date"))
+        else:
+            fields.extend(["Due date: Not specified", "Time: Not specified"])
+        if task.get("notes"):
+            fields.append(f"Description: {task['notes']}")
+        if include_ids:
+            fields.append(f"ID: {task.get('id', '(unknown)')}")
+        blocks.append("\n".join(fields))
+    return "\n\n".join(blocks)
 
 
 @tool
@@ -223,13 +280,41 @@ def create_google_task(
     return f"Created Google Task: {task.get('title', title)}"
 
 
+@tool
+def delete_google_task(task_id: str, confirm: str = "NO") -> str:
+    """Preview or permanently delete a Google Task after confirmation.
+
+    The task ID comes from list_google_tasks. The task is only deleted when
+    confirm is exactly YES.
+    """
+    if not task_id.strip():
+        return "A task_id is required. Use list_google_tasks first."
+
+    service = build("tasks", "v1", credentials=get_google_credentials())
+    task_list_id = _default_task_list_id(service)
+    try:
+        task = service.tasks().get(tasklist=task_list_id, task=task_id).execute()
+    except Exception as exc:
+        return f"Could not find Google Task '{task_id}': {exc}"
+
+    title = task.get("title", "(untitled task)")
+    preview = f"Google Task deletion preview: {title} | ID: {task_id}"
+    if confirm.strip().upper() != "YES":
+        return preview + "\nReply YES to permanently delete it."
+
+    service.tasks().delete(tasklist=task_list_id, task=task_id).execute()
+    return f"Deleted Google Task: {title}"
+
+
 # Explicit allow-list passed to LangChain.
 TOOLS = [
     get_current_datetime,
     search_gmail_messages,
     get_upcoming_calendar_events,
     create_calendar_event,
+    delete_calendar_event,
     list_google_tasks,
     create_google_task,
+    delete_google_task,
 ]
 
